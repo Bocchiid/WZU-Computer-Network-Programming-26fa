@@ -5,7 +5,6 @@
 #include <string.h>
 #include <stdint.h>
 #include <ctype.h>
-#include <strings.h>
 #include <pthread.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -188,6 +187,54 @@ void show_help(void)
 }
 
 
+typedef enum {
+    CMD_UNKNOWN = 0,
+    CMD_BCAST,
+    CMD_MCAST,
+    CMD_UCAST,
+    CMD_JGRP,
+    CMD_DGRP,
+    CMD_HELP,
+    CMD_EXIT
+} cmd_t;
+
+static const struct {
+    const char *name;
+    cmd_t cmd;
+} cmd_table[] = {
+    {"bcast", CMD_BCAST},
+    {"mcast", CMD_MCAST},
+    {"ucast", CMD_UCAST},
+    {"jgrp",  CMD_JGRP},
+    {"dgrp",  CMD_DGRP},
+    {"help",  CMD_HELP},
+    {"exit",  CMD_EXIT},
+};
+
+
+cmd_t parse_cmd(const char *s)
+{
+    char lower[16];
+    int i = 0;
+
+    while (*s && i < (int)sizeof(lower) - 1)
+    {
+        lower[i++] = (char)tolower((unsigned char)*s);
+        s++;
+    }
+
+    lower[i] = '\0';
+
+    for (int k = 0; k < (int)(sizeof(cmd_table) / sizeof(cmd_table[0])); k++)
+    {
+        if (strcmp(lower, cmd_table[k].name) == 0)
+            return cmd_table[k].cmd;
+    }
+
+    return CMD_UNKNOWN;
+}
+
+
 int handle_command(char *line)
 {
     char *p = trim(line);
@@ -204,7 +251,9 @@ int handle_command(char *line)
     cmd[i] = '\0';
     p = trim(p);
 
-    if (!strcasecmp(cmd, "bcast"))
+    switch (parse_cmd(cmd))
+    {
+    case CMD_BCAST:
     {
         if (*p == '\0')
         {
@@ -217,8 +266,9 @@ int handle_command(char *line)
 
         if (send_msg(dest, p) == 0)
             printf("[Send] broadcast to 255.255.255.255:%d: %s\n", PORT, p);
+        break;
     }
-    else if (!strcasecmp(cmd, "mcast"))
+    case CMD_MCAST:
     {
         char *group = p;
         char *msg = p;
@@ -247,8 +297,9 @@ int handle_command(char *line)
 
         if (send_msg(dest, msg) == 0)
             printf("[Send] multicast to %s:%d: %s\n", group, PORT, msg);
+        break;
     }
-    else if (!strcasecmp(cmd, "ucast"))
+    case CMD_UCAST:
     {
         char *host = p;
         char *msg = p;
@@ -277,29 +328,25 @@ int handle_command(char *line)
 
         if (send_msg(dest, msg) == 0)
             printf("[Send] unicast to %s:%d: %s\n", host, PORT, msg);
+        break;
     }
-    else if (!strcasecmp(cmd, "jgrp"))
-    {
+    case CMD_JGRP:
         if (*p == '\0')
             printf("用法: jgrp <组地址>\n");
         else
             join_group(p);
-    }
-    else if (!strcasecmp(cmd, "dgrp"))
-    {
+        break;
+    case CMD_DGRP:
         drop_group();
-    }
-    else if (!strcasecmp(cmd, "help"))
-    {
+        break;
+    case CMD_HELP:
         show_help();
-    }
-    else if (!strcasecmp(cmd, "exit"))
-    {
+        break;
+    case CMD_EXIT:
         return 1;
-    }
-    else
-    {
+    default:
         printf("未知命令: %s，输入 help 查看帮助。\n", cmd);
+        break;
     }
 
     return 0;
